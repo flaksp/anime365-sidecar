@@ -157,7 +157,7 @@ func NewTranslationMedia(
 	translationMediaEntity := TranslationMedia{}
 
 	if translationEmbedDTO.SubtitlesURL != "" {
-		subtitlesURL, err := url.Parse(anime365BaseURL.String() + translationEmbedDTO.SubtitlesURL)
+		subtitlesURL, err := anime365BaseURL.Parse(translationEmbedDTO.SubtitlesURL)
 		if err != nil {
 			return TranslationMedia{}, ErrNormalizingTranslationMediaEntity
 		}

@@ -8,7 +8,6 @@ import (
 
 	"github.com/flaksp/anime365-sidecar/internal/show"
 	"github.com/flaksp/anime365-sidecar/pkg/anime365client"
-	"golang.org/x/sync/errgroup"
 )
 
 func NewService(anime365Client *anime365client.Client, logger *slog.Logger) *Service {
@@ -29,103 +28,34 @@ type Service struct {
 	mu             sync.RWMutex
 }
 
-func (s *Service) LoadFromAnime365(ctx context.Context, profileID int64) error {
-	var (
-		plannedList   map[show.Anime365SeriesID]int64
-		watchingList  map[show.Anime365SeriesID]int64
-		droppedList   map[show.Anime365SeriesID]int64
-		completedList map[show.Anime365SeriesID]int64
-		onHoldList    map[show.Anime365SeriesID]int64
-	)
+func (s *Service) LoadFromAnime365(ctx context.Context) error {
+	items, err := s.anime365Client.GetAnimeList(ctx)
+	if err != nil {
+		return fmt.Errorf("loading anime list: %w", err)
+	}
 
-	errGroup, errGroupCtx := errgroup.WithContext(ctx)
+	plannedList := make(map[show.Anime365SeriesID]int64)
+	watchingList := make(map[show.Anime365SeriesID]int64)
+	droppedList := make(map[show.Anime365SeriesID]int64)
+	completedList := make(map[show.Anime365SeriesID]int64)
+	onHoldList := make(map[show.Anime365SeriesID]int64)
 
-	errGroup.Go(func() error {
-		animeListItems, err := s.anime365Client.GetAnimeList(errGroupCtx, profileID, anime365client.AnimeListIDPlanned)
-		if err != nil {
-			return fmt.Errorf("failed to get planned list items: %w", err)
+	for _, item := range items {
+		showID := show.Anime365SeriesID(item.SeriesID)
+		episodesWatched := int64(item.Episodes)
+
+		switch item.Status {
+		case anime365client.AnimeListStatusPlanned:
+			plannedList[showID] = episodesWatched
+		case anime365client.AnimeListStatusWatching, anime365client.AnimeListStatusRewatching:
+			watchingList[showID] = episodesWatched
+		case anime365client.AnimeListStatusDropped:
+			droppedList[showID] = episodesWatched
+		case anime365client.AnimeListStatusCompleted:
+			completedList[showID] = episodesWatched
+		case anime365client.AnimeListStatusOnHold:
+			onHoldList[showID] = episodesWatched
 		}
-
-		list := make(map[show.Anime365SeriesID]int64, len(animeListItems))
-		for _, animeListItem := range animeListItems {
-			list[show.Anime365SeriesID(animeListItem.ID)] = animeListItem.EpisodesWatched
-		}
-
-		plannedList = list
-
-		return nil
-	})
-
-	errGroup.Go(func() error {
-		animeListItems, err := s.anime365Client.GetAnimeList(errGroupCtx, profileID, anime365client.AnimeListIDWatching)
-		if err != nil {
-			return fmt.Errorf("failed to get watching list items: %w", err)
-		}
-
-		list := make(map[show.Anime365SeriesID]int64, len(animeListItems))
-		for _, animeListItem := range animeListItems {
-			list[show.Anime365SeriesID(animeListItem.ID)] = animeListItem.EpisodesWatched
-		}
-
-		watchingList = list
-
-		return nil
-	})
-
-	errGroup.Go(func() error {
-		animeListItems, err := s.anime365Client.GetAnimeList(errGroupCtx, profileID, anime365client.AnimeListIDDropped)
-		if err != nil {
-			return fmt.Errorf("failed to get dropped list items: %w", err)
-		}
-
-		list := make(map[show.Anime365SeriesID]int64, len(animeListItems))
-		for _, animeListItem := range animeListItems {
-			list[show.Anime365SeriesID(animeListItem.ID)] = animeListItem.EpisodesWatched
-		}
-
-		droppedList = list
-
-		return nil
-	})
-
-	errGroup.Go(func() error {
-		animeListItems, err := s.anime365Client.GetAnimeList(
-			errGroupCtx,
-			profileID,
-			anime365client.AnimeListIDCompleted,
-		)
-		if err != nil {
-			return fmt.Errorf("failed to get completed list items: %w", err)
-		}
-
-		list := make(map[show.Anime365SeriesID]int64, len(animeListItems))
-		for _, animeListItem := range animeListItems {
-			list[show.Anime365SeriesID(animeListItem.ID)] = animeListItem.EpisodesWatched
-		}
-
-		completedList = list
-
-		return nil
-	})
-
-	errGroup.Go(func() error {
-		animeListItems, err := s.anime365Client.GetAnimeList(errGroupCtx, profileID, anime365client.AnimeListIDOnHold)
-		if err != nil {
-			return fmt.Errorf("failed to get on hold list items: %w", err)
-		}
-
-		list := make(map[show.Anime365SeriesID]int64, len(animeListItems))
-		for _, animeListItem := range animeListItems {
-			list[show.Anime365SeriesID(animeListItem.ID)] = animeListItem.EpisodesWatched
-		}
-
-		onHoldList = list
-
-		return nil
-	})
-
-	if err := errGroup.Wait(); err != nil {
-		return err
 	}
 
 	s.mu.Lock()

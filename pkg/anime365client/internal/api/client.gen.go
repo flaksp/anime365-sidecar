@@ -15,6 +15,67 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AnimeListReadStatus.
+const (
+	Completed  AnimeListReadStatus = "completed"
+	Dropped    AnimeListReadStatus = "dropped"
+	OnHold     AnimeListReadStatus = "on_hold"
+	Planned    AnimeListReadStatus = "planned"
+	Rewatching AnimeListReadStatus = "rewatching"
+	Watching   AnimeListReadStatus = "watching"
+)
+
+// Valid indicates whether the value is a known member of the AnimeListReadStatus enum.
+func (e AnimeListReadStatus) Valid() bool {
+	switch e {
+	case Completed:
+		return true
+	case Dropped:
+		return true
+	case OnHold:
+		return true
+	case Planned:
+		return true
+	case Rewatching:
+		return true
+	case Watching:
+		return true
+	default:
+		return false
+	}
+}
+
+// AnimeListEntry defines model for AnimeListEntry.
+type AnimeListEntry struct {
+	Comment       string `json:"comment"`
+	EndedDateTime string `json:"endedDateTime"`
+	Episodes      int    `json:"episodes"`
+
+	// ID ID записи списка.
+	ID        int64           `json:"id"`
+	Rewatches int             `json:"rewatches,omitempty"`
+	Score     int             `json:"score"`
+	Series    AnimeListSeries `json:"series"`
+
+	// SeriesID ID тайтла в каталоге.
+	SeriesID        int64  `json:"seriesId"`
+	StartedDateTime string `json:"startedDateTime"`
+
+	// Status `rewatching` встречается только в ранее импортированных записях.
+	Status          AnimeListReadStatus `json:"status"`
+	UpdatedDateTime string              `json:"updatedDateTime"`
+}
+
+// AnimeListReadStatus `rewatching` встречается только в ранее импортированных записях.
+type AnimeListReadStatus string
+
+// AnimeListSeries defines model for AnimeListSeries.
+type AnimeListSeries struct {
+	ID        int64  `json:"id"`
+	PosterURL string `json:"posterUrl"`
+	Title     string `json:"title"`
+}
+
 // Episode defines model for Episode.
 type Episode struct {
 	EpisodeFull           string         `json:"episodeFull,omitempty"`
@@ -111,16 +172,59 @@ type TranslationEmbed struct {
 	SubtitlesURL string `json:"subtitlesUrl,omitempty"`
 }
 
+// User defines model for User.
+type User struct {
+	ID                   int64          `json:"id,omitempty"`
+	IsLogined            bool           `json:"isLogined,omitempty"`
+	IsPremium            bool           `json:"isPremium,omitempty"`
+	Name                 string         `json:"name,omitempty"`
+	PremiumUntil         string         `json:"premiumUntil,omitempty"`
+	AdditionalProperties map[string]any `json:"-"`
+}
+
 // AccessTokenQuery defines model for accessTokenQuery.
 type AccessTokenQuery = string
 
 // Fields defines model for fields.
 type Fields = string
 
+// PersonalLimit defines model for personalLimit.
+type PersonalLimit = int
+
+// PersonalOffset defines model for personalOffset.
+type PersonalOffset = int
+
+// PersonalListError defines model for PersonalListError.
+type PersonalListError = Error
+
 // GetEpisodeParams defines parameters for GetEpisode.
 type GetEpisodeParams struct {
 	// Fields Список нужных полей через запятую, чтобы уменьшить ответ.
 	Fields Fields `form:"fields,omitempty" json:"fields,omitempty"`
+}
+
+// GetMeParams defines parameters for GetMe.
+type GetMeParams struct {
+	// AccessToken Токен доступа (см. раздел "Авторизация").
+	AccessToken AccessTokenQuery `form:"access_token,omitempty" json:"access_token,omitempty"`
+}
+
+// GetAnimeListParams defines parameters for GetAnimeList.
+type GetAnimeListParams struct {
+	// Status Один статус. Если не указан, возвращаются записи всех статусов.
+	Status AnimeListReadStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// SeriesID ID тайтла из каталога Аниме 365.
+	SeriesID int `form:"seriesId,omitempty" json:"seriesId,omitempty"`
+
+	// Limit Сколько записей вернуть.
+	Limit PersonalLimit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Offset Сколько записей пропустить.
+	Offset PersonalOffset `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// AccessToken Токен доступа (см. раздел "Авторизация").
+	AccessToken AccessTokenQuery `form:"access_token,omitempty" json:"access_token,omitempty"`
 }
 
 // GetSeriesParams defines parameters for GetSeries.
@@ -139,6 +243,12 @@ type GetTranslationEmbedParams struct {
 type GetTranslationParams struct {
 	// Fields Список нужных полей через запятую, чтобы уменьшить ответ.
 	Fields Fields `form:"fields,omitempty" json:"fields,omitempty"`
+}
+
+// MarkTranslationAsWatchedParams defines parameters for MarkTranslationAsWatched.
+type MarkTranslationAsWatchedParams struct {
+	// AccessToken Токен доступа (см. раздел "Авторизация").
+	AccessToken AccessTokenQuery `form:"access_token,omitempty" json:"access_token,omitempty"`
 }
 
 // Getter for additional properties for Episode. Returns the specified
@@ -955,6 +1065,124 @@ func (a Translation) MarshalJSON() ([]byte, error) {
 	return runtime.JSONMarshal(object)
 }
 
+// Getter for additional properties for User. Returns the specified
+// element and whether it was found
+func (a User) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for User
+func (a *User) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for User to handle AdditionalProperties
+func (a *User) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["id"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ID)
+		if err != nil {
+			return fmt.Errorf("error reading 'id': %w", err)
+		}
+		delete(object, "id")
+	}
+
+	if raw, found := object["isLogined"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.IsLogined)
+		if err != nil {
+			return fmt.Errorf("error reading 'isLogined': %w", err)
+		}
+		delete(object, "isLogined")
+	}
+
+	if raw, found := object["isPremium"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.IsPremium)
+		if err != nil {
+			return fmt.Errorf("error reading 'isPremium': %w", err)
+		}
+		delete(object, "isPremium")
+	}
+
+	if raw, found := object["name"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Name)
+		if err != nil {
+			return fmt.Errorf("error reading 'name': %w", err)
+		}
+		delete(object, "name")
+	}
+
+	if raw, found := object["premiumUntil"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.PremiumUntil)
+		if err != nil {
+			return fmt.Errorf("error reading 'premiumUntil': %w", err)
+		}
+		delete(object, "premiumUntil")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for User to handle AdditionalProperties
+func (a User) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["id"], err = runtime.JSONMarshal(a.ID)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'id': %w", err)
+	}
+
+	object["isLogined"], err = runtime.JSONMarshal(a.IsLogined)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'isLogined': %w", err)
+	}
+
+	object["isPremium"], err = runtime.JSONMarshal(a.IsPremium)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'isPremium': %w", err)
+	}
+
+	object["name"], err = runtime.JSONMarshal(a.Name)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'name': %w", err)
+	}
+
+	object["premiumUntil"], err = runtime.JSONMarshal(a.PremiumUntil)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'premiumUntil': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
+
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
 
@@ -1036,6 +1264,20 @@ type ClientInterface interface {
 	// Corresponds with GET /episodes/{id} (the `GetEpisode` operationId).
 	GetEpisode(ctx context.Context, id int64, params *GetEpisodeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetMe Текущий пользователь
+	//
+	// Возвращает аккаунт, связанный с переданным `access_token` (или с текущей сессией на сайте). Для гостей поле `isLogined` равно false.
+	//
+	// Corresponds with GET /me (the `GetMe` operationId).
+	GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAnimeList Получить свой аниме-список
+	//
+	// Возвращает записи без удалённых тайтлов, от недавно обновлённых к более старым.
+	//
+	// Corresponds with GET /me/anime-list (the `GetAnimeList` operationId).
+	GetAnimeList(ctx context.Context, params *GetAnimeListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetSeries Аниме по ID
 	//
 	// Информация о конкретном аниме и список его эпизодов.
@@ -1061,6 +1303,21 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /translations/{id} (the `GetTranslation` operationId).
 	GetTranslation(ctx context.Context, id int64, params *GetTranslationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkTranslationAsWatched Отметить просмотр по ID перевода
+	//
+	// Отмечает серию, к которой относится перевод, и возвращает обновлённую
+	// запись аниме-списка. Тело запроса не нужно. Если серия ещё не просмотрена,
+	// прогресс продвигается до её номера включительно. Повторный запрос не
+	// уменьшает прогресс, не начисляет просмотры и не записывает телеметрию.
+	// Если записи нет, она создаётся. Если тайтл был удалён из списка, просмотр
+	// возвращает его в список, как на сайте.
+	//
+	// Чтобы изменить или уменьшить прогресс вручную, используйте
+	// `PATCH /api/me/anime-list/{seriesId}`.
+	//
+	// Corresponds with POST /translations/{id}/watched (the `MarkTranslationAsWatched` operationId).
+	MarkTranslationAsWatched(ctx context.Context, id int64, params *MarkTranslationAsWatchedParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetEpisode Эпизод по ID
@@ -1070,6 +1327,40 @@ type ClientInterface interface {
 // Corresponds with GET /episodes/{id} (the `GetEpisode` operationId).
 func (c *Client) GetEpisode(ctx context.Context, id int64, params *GetEpisodeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetEpisodeRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMe Текущий пользователь
+//
+// Возвращает аккаунт, связанный с переданным `access_token` (или с текущей сессией на сайте). Для гостей поле `isLogined` равно false.
+//
+// Corresponds with GET /me (the `GetMe` operationId).
+func (c *Client) GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMeRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAnimeList Получить свой аниме-список
+//
+// Возвращает записи без удалённых тайтлов, от недавно обновлённых к более старым.
+//
+// Corresponds with GET /me/anime-list (the `GetAnimeList` operationId).
+func (c *Client) GetAnimeList(ctx context.Context, params *GetAnimeListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAnimeListRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1136,6 +1427,31 @@ func (c *Client) GetTranslation(ctx context.Context, id int64, params *GetTransl
 	return c.Client.Do(req)
 }
 
+// MarkTranslationAsWatched Отметить просмотр по ID перевода
+//
+// Отмечает серию, к которой относится перевод, и возвращает обновлённую
+// запись аниме-списка. Тело запроса не нужно. Если серия ещё не просмотрена,
+// прогресс продвигается до её номера включительно. Повторный запрос не
+// уменьшает прогресс, не начисляет просмотры и не записывает телеметрию.
+// Если записи нет, она создаётся. Если тайтл был удалён из списка, просмотр
+// возвращает его в список, как на сайте.
+//
+// Чтобы изменить или уменьшить прогресс вручную, используйте
+// `PATCH /api/me/anime-list/{seriesId}`.
+//
+// Corresponds with POST /translations/{id}/watched (the `MarkTranslationAsWatched` operationId).
+func (c *Client) MarkTranslationAsWatched(ctx context.Context, id int64, params *MarkTranslationAsWatchedParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkTranslationAsWatchedRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // NewGetEpisodeRequest constructs an http.Request for the GetEpisode method
 func NewGetEpisodeRequest(server string, id int64, params *GetEpisodeParams) (*http.Request, error) {
 	var err error
@@ -1172,6 +1488,138 @@ func NewGetEpisodeRequest(server string, id int64, params *GetEpisodeParams) (*h
 		var rawQueryFragments []string
 
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "fields", params.Fields, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetMeRequest constructs an http.Request for the GetMe method
+func NewGetMeRequest(server string, params *GetMeParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "access_token", params.AccessToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAnimeListRequest constructs an http.Request for the GetAnimeList method
+func NewGetAnimeListRequest(server string, params *GetAnimeListParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/anime-list"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "seriesId", params.SeriesID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "access_token", params.AccessToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
 			for _, qp := range strings.Split(queryFrag, "&") {
@@ -1364,6 +1812,63 @@ func NewGetTranslationRequest(server string, id int64, params *GetTranslationPar
 	return req, nil
 }
 
+// NewMarkTranslationAsWatchedRequest constructs an http.Request for the MarkTranslationAsWatched method
+func NewMarkTranslationAsWatchedRequest(server string, id int64, params *MarkTranslationAsWatchedParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/translations/" + pathParam0 + "/watched"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "access_token", params.AccessToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -1417,6 +1922,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /episodes/{id} (the `GetEpisode` operationId).
 	GetEpisodeWithResponse(ctx context.Context, id int64, params *GetEpisodeParams, reqEditors ...RequestEditorFn) (*GetEpisodeResponse, error)
 
+	// GetMeWithResponse Текущий пользователь
+	//
+	// Возвращает аккаунт, связанный с переданным `access_token` (или с текущей сессией на сайте). Для гостей поле `isLogined` равно false.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me (the `GetMe` operationId).
+	GetMeWithResponse(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
+
+	// GetAnimeListWithResponse Получить свой аниме-список
+	//
+	// Возвращает записи без удалённых тайтлов, от недавно обновлённых к более старым.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/anime-list (the `GetAnimeList` operationId).
+	GetAnimeListWithResponse(ctx context.Context, params *GetAnimeListParams, reqEditors ...RequestEditorFn) (*GetAnimeListResponse, error)
+
 	// GetSeriesWithResponse Аниме по ID
 	//
 	// Информация о конкретном аниме и список его эпизодов.
@@ -1448,6 +1971,23 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /translations/{id} (the `GetTranslation` operationId).
 	GetTranslationWithResponse(ctx context.Context, id int64, params *GetTranslationParams, reqEditors ...RequestEditorFn) (*GetTranslationResponse, error)
+
+	// MarkTranslationAsWatchedWithResponse Отметить просмотр по ID перевода
+	//
+	// Отмечает серию, к которой относится перевод, и возвращает обновлённую
+	// запись аниме-списка. Тело запроса не нужно. Если серия ещё не просмотрена,
+	// прогресс продвигается до её номера включительно. Повторный запрос не
+	// уменьшает прогресс, не начисляет просмотры и не записывает телеметрию.
+	// Если записи нет, она создаётся. Если тайтл был удалён из списка, просмотр
+	// возвращает его в список, как на сайте.
+	//
+	// Чтобы изменить или уменьшить прогресс вручную, используйте
+	// `PATCH /api/me/anime-list/{seriesId}`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /translations/{id}/watched (the `MarkTranslationAsWatched` operationId).
+	MarkTranslationAsWatchedWithResponse(ctx context.Context, id int64, params *MarkTranslationAsWatchedParams, reqEditors ...RequestEditorFn) (*MarkTranslationAsWatchedResponse, error)
 }
 
 type GetEpisodeResponse struct {
@@ -1496,6 +2036,103 @@ func (r GetEpisodeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetEpisodeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data *User `json:"data,omitempty"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMeResponse) GetJSON200() *struct {
+	Data *User `json:"data,omitempty"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAnimeListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []AnimeListEntry `json:"data"`
+	}
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *PersonalListError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAnimeListResponse) GetJSON200() *struct {
+	Data []AnimeListEntry `json:"data"`
+} {
+	return r.JSON200
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r GetAnimeListResponse) GetJSONDefault() *PersonalListError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAnimeListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAnimeListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAnimeListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAnimeListResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -1667,6 +2304,80 @@ func (r GetTranslationResponse) ContentType() string {
 	return ""
 }
 
+type MarkTranslationAsWatchedResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data struct {
+			EpisodeID     int            `json:"episodeId"`
+			TranslationID int            `json:"translationId"`
+			UserRate      AnimeListEntry `json:"userRate"`
+		} `json:"data"`
+	}
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *Error
+	// JSONDefault the response for an HTTP default `application/json` response
+	JSONDefault *PersonalListError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkTranslationAsWatchedResponse) GetJSON200() *struct {
+	Data struct {
+		EpisodeID     int            `json:"episodeId"`
+		TranslationID int            `json:"translationId"`
+		UserRate      AnimeListEntry `json:"userRate"`
+	} `json:"data"`
+} {
+	return r.JSON200
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r MarkTranslationAsWatchedResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r MarkTranslationAsWatchedResponse) GetJSON422() *Error {
+	return r.JSON422
+}
+
+// GetJSONDefault returns the response for an HTTP default `application/json` response
+func (r MarkTranslationAsWatchedResponse) GetJSONDefault() *PersonalListError {
+	return r.JSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkTranslationAsWatchedResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkTranslationAsWatchedResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkTranslationAsWatchedResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkTranslationAsWatchedResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetEpisodeWithResponse Эпизод по ID
 //
 // Информация о конкретном эпизоде и список переводов.
@@ -1680,6 +2391,36 @@ func (c *ClientWithResponses) GetEpisodeWithResponse(ctx context.Context, id int
 		return nil, err
 	}
 	return ParseGetEpisodeResponse(rsp)
+}
+
+// GetMeWithResponse Текущий пользователь
+//
+// Возвращает аккаунт, связанный с переданным `access_token` (или с текущей сессией на сайте). Для гостей поле `isLogined` равно false.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me (the `GetMe` operationId).
+func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*GetMeResponse, error) {
+	rsp, err := c.GetMe(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMeResponse(rsp)
+}
+
+// GetAnimeListWithResponse Получить свой аниме-список
+//
+// Возвращает записи без удалённых тайтлов, от недавно обновлённых к более старым.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/anime-list (the `GetAnimeList` operationId).
+func (c *ClientWithResponses) GetAnimeListWithResponse(ctx context.Context, params *GetAnimeListParams, reqEditors ...RequestEditorFn) (*GetAnimeListResponse, error) {
+	rsp, err := c.GetAnimeList(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAnimeListResponse(rsp)
 }
 
 // GetSeriesWithResponse Аниме по ID
@@ -1732,6 +2473,29 @@ func (c *ClientWithResponses) GetTranslationWithResponse(ctx context.Context, id
 	return ParseGetTranslationResponse(rsp)
 }
 
+// MarkTranslationAsWatchedWithResponse Отметить просмотр по ID перевода
+//
+// Отмечает серию, к которой относится перевод, и возвращает обновлённую
+// запись аниме-списка. Тело запроса не нужно. Если серия ещё не просмотрена,
+// прогресс продвигается до её номера включительно. Повторный запрос не
+// уменьшает прогресс, не начисляет просмотры и не записывает телеметрию.
+// Если записи нет, она создаётся. Если тайтл был удалён из списка, просмотр
+// возвращает его в список, как на сайте.
+//
+// Чтобы изменить или уменьшить прогресс вручную, используйте
+// `PATCH /api/me/anime-list/{seriesId}`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /translations/{id}/watched (the `MarkTranslationAsWatched` operationId).
+func (c *ClientWithResponses) MarkTranslationAsWatchedWithResponse(ctx context.Context, id int64, params *MarkTranslationAsWatchedParams, reqEditors ...RequestEditorFn) (*MarkTranslationAsWatchedResponse, error) {
+	rsp, err := c.MarkTranslationAsWatched(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkTranslationAsWatchedResponse(rsp)
+}
+
 // ParseGetEpisodeResponse parses an HTTP response from a GetEpisodeWithResponse call
 func ParseGetEpisodeResponse(rsp *http.Response) (*GetEpisodeResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -1761,6 +2525,69 @@ func ParseGetEpisodeResponse(rsp *http.Response) (*GetEpisodeResponse, error) {
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMeResponse parses an HTTP response from a GetMeWithResponse call
+func ParseGetMeResponse(rsp *http.Response) (*GetMeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data *User `json:"data,omitempty"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAnimeListResponse parses an HTTP response from a GetAnimeListWithResponse call
+func ParseGetAnimeListResponse(rsp *http.Response) (*GetAnimeListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAnimeListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []AnimeListEntry `json:"data"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest PersonalListError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
 
 	}
 
@@ -1874,6 +2701,59 @@ func ParseGetTranslationResponse(rsp *http.Response) (*GetTranslationResponse, e
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkTranslationAsWatchedResponse parses an HTTP response from a MarkTranslationAsWatchedWithResponse call
+func ParseMarkTranslationAsWatchedResponse(rsp *http.Response) (*MarkTranslationAsWatchedResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkTranslationAsWatchedResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data struct {
+				EpisodeID     int            `json:"episodeId"`
+				TranslationID int            `json:"translationId"`
+				UserRate      AnimeListEntry `json:"userRate"`
+			} `json:"data"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest PersonalListError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSONDefault = &dest
 
 	}
 

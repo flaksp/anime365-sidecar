@@ -48,7 +48,7 @@ func main() {
 		fx.Provide(downloader.NewSmartDownloader),
 		fx.Invoke(startup.InitializeMediaServer),
 		fx.Invoke(startup.LoadAnimeMappingDatabase),
-		fx.Invoke(startup.LoginToAnime365),
+		fx.Invoke(startup.AuthenticateAnime365),
 		fx.Invoke(startup.LoadListFromAnime365),
 		fx.Invoke(worker.AnimeListSyncronizer),
 		fx.Invoke(worker.AnimeMappingDatabaseRefresher),

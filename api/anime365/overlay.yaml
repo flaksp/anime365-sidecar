@@ -78,6 +78,22 @@ actions:
   - target: $.paths['/translations/embed/{id}'].get
     update:
       operationId: getTranslationEmbed
+  - target: $.paths['/me'].get
+    update:
+      operationId: getMe
+  - target: $.paths['/me/anime-list'].get
+    update:
+      operationId: getAnimeList
+      parameters:
+        - $ref: '#/components/parameters/accessTokenQuery'
+  - target: $.paths['/translations/{id}/watched'].post
+    update:
+      operationId: markTranslationAsWatched
+      parameters:
+        - $ref: '#/components/parameters/accessTokenQuery'
+  - target: $.paths['/translations/{id}/watched'].post.parameters[?(@.name == 'id')].schema
+    update:
+      format: int64
   - target: $.paths.*.get.responses['200'].content['application/json'].schema.properties.data
     update:
       x-go-type-skip-optional-pointer: false

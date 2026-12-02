@@ -29,7 +29,8 @@ info:
     возвращается объект `error` (см. схему `Error`).
 
     Параметр `pretty=1` включает "читабельный" (отформатированный) JSON, а
-    `callback` - возвращает JSONP.
+    `callback` - возвращает JSONP. Методы раздела "Мой список" возвращают только
+    JSON и используют HTTP-статус, совпадающий с `error.code`.
 
     ## Авторизация
 
@@ -53,6 +54,10 @@ info:
 
     У токена нет срока действия - он работает бессрочно (до смены пароля).
 
+    Методы раздела "Мой список" принимают только явный `access_token`, не cookie.
+    Их можно вызывать из приложения с другого origin без передачи cookie.
+    Для добавления и редактирования записи используйте JSON до 16 КиБ.
+
     ## Постраничный вывод и полное сканирование
 
     `limit` и `offset` регулируют количество элементов "на странице" и смещение.
@@ -74,6 +79,8 @@ tags:
     description: Озвучки и субтитры, ссылки для просмотра.
   - name: Аккаунт
     description: Авторизация и текущий пользователь.
+  - name: Мой список
+    description: Серии к просмотру, отметка просмотра и управление списком аниме.
 
 paths:
   /dictionaries:
@@ -483,8 +490,9 @@ paths:
       summary: Добавить перевод из загруженного файла
       description: |
         Создаёт новый перевод из заранее загруженного видеофайла (и при
-        необходимости файла субтитров). Доступно любому пользователю с действующим
-        `access_token` - так же, как форма добавления на сайте.
+        необходимости файла субтитров). Нужен действующий `access_token`.
+        Если модератор запретил пользователю загрузку переводов, метод возвращает
+        ошибку с `error.code: 403`, как и форма добавления на сайте.
 
         ## Загрузка файла (tus)
 
@@ -569,7 +577,7 @@ paths:
                     episodeNumberNew: ["Необходимо заполнить поле «Номер серии»."]
                     type: ["Необходимо заполнить поле «Тип перевода»."]
         '403':
-          description: Не выполнен вход (нужен `access_token`).
+          description: Не выполнен вход (нужен `access_token`) или модератор запретил загрузку переводов.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -599,6 +607,204 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/User' }
+
+  /me/watch-next:
+    get:
+      tags: [Мой список]
+      summary: Серии к просмотру
+      description: |
+        Возвращает ближайшие непросмотренные серии из записей «Смотрю» и
+        «Запланировано», как в одноимённом блоке сайта. Сначала идут записи
+        «Смотрю», затем «Запланировано». Внутри группы порядок по дате обновления
+        записи списка (от новых к старым), при равенстве по ID эпизода.
+
+        `displayDate.text` можно вывести на экран без обработки. Для своего
+        оформления используйте `displayDate.kind` и `displayDate.date`.
+      security: [{ accessToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/personalLimit'
+        - $ref: '#/components/parameters/personalOffset'
+      responses:
+        '200':
+          description: Эпизоды в `data`. Для пустой очереди это пустой массив.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/WatchNextItem' } }
+        default: { $ref: '#/components/responses/PersonalListError' }
+
+  /translations/{id}/watched:
+    post:
+      tags: [Мой список]
+      summary: Отметить просмотр по ID перевода
+      description: |
+        Отмечает серию, к которой относится перевод, и возвращает обновлённую
+        запись аниме-списка. Тело запроса не нужно. Если серия ещё не просмотрена,
+        прогресс продвигается до её номера включительно. Повторный запрос не
+        уменьшает прогресс, не начисляет просмотры и не записывает телеметрию.
+        Если записи нет, она создаётся. Если тайтл был удалён из списка, просмотр
+        возвращает его в список, как на сайте.
+
+        Чтобы изменить или уменьшить прогресс вручную, используйте
+        `PATCH /api/me/anime-list/{seriesId}`.
+      security: [{ accessToken: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID перевода, не ID эпизода.
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Отмеченный перевод, его эпизод и сохранённая запись списка.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [translationId, episodeId, userRate]
+                    properties:
+                      translationId: { type: integer }
+                      episodeId: { type: integer }
+                      userRate: { $ref: '#/components/schemas/AnimeListEntry' }
+        '404':
+          description: Перевод или его эпизод недоступен.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: Эпизод не может продвинуть прогресс, например у него дробный номер или это трейлер.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        default: { $ref: '#/components/responses/PersonalListError' }
+
+  /me/anime-list:
+    get:
+      tags: [Мой список]
+      summary: Получить свой аниме-список
+      description: Возвращает записи без удалённых тайтлов, от недавно обновлённых к более старым.
+      security: [{ accessToken: [] }]
+      parameters:
+        - name: status
+          in: query
+          description: Один статус. Если не указан, возвращаются записи всех статусов.
+          schema: { $ref: '#/components/schemas/AnimeListReadStatus' }
+        - name: seriesId
+          in: query
+          description: ID тайтла из каталога Аниме 365.
+          schema: { type: integer, minimum: 1 }
+        - $ref: '#/components/parameters/personalLimit'
+        - $ref: '#/components/parameters/personalOffset'
+      responses:
+        '200':
+          description: Записи списка в `data`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AnimeListEntry' } }
+        default: { $ref: '#/components/responses/PersonalListError' }
+    post:
+      tags: [Мой список]
+      summary: Добавить тайтл в свой список
+      description: |
+        Обязателен только `seriesId`. По умолчанию статус `planned`, прогресс и
+        оценка равны нулю. После удаления этот метод заново добавляет тайтл,
+        переиспользуя ID его записи. Ответ содержит сохранённое состояние.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/AnimeListEditableFields'
+                - type: object
+                  required: [seriesId]
+                  properties:
+                    seriesId: { type: integer, minimum: 1 }
+            example: { seriesId: 8245, status: planned }
+      responses:
+        '201': { $ref: '#/components/responses/AnimeListEntry' }
+        '409':
+          description: Тайтл уже есть в списке. Для правки используйте PATCH.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        default: { $ref: '#/components/responses/PersonalListError' }
+
+  /me/anime-list/{seriesId}:
+    parameters:
+      - name: seriesId
+        in: path
+        required: true
+        description: ID тайтла из каталога Аниме 365, не ID записи списка.
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [Мой список]
+      summary: Получить свою запись по тайтлу
+      security: [{ accessToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/AnimeListEntry' }
+        '404': { $ref: '#/components/responses/AnimeListNotFound' }
+        default: { $ref: '#/components/responses/PersonalListError' }
+    patch:
+      tags: [Мой список]
+      summary: Изменить запись в своём списке
+      description: |
+        Передайте только поля, которые хотите изменить. Ответ содержит
+        сохранённое состояние: при достижении последней серии сайт устанавливает
+        `completed`, а при ненулевом прогрессе меняет `planned` на `watching`.
+        Чтобы вернуть завершённый тайтл в «Смотрю», передайте `status: watching`
+        и уменьшите `episodes`, если он равен общему числу серий.
+      security: [{ accessToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnimeListEditableFields' }
+            example: { status: watching, episodes: 3 }
+      responses:
+        '200': { $ref: '#/components/responses/AnimeListEntry' }
+        '404': { $ref: '#/components/responses/AnimeListNotFound' }
+        '422':
+          description: Неизвестное поле, недопустимый статус, оценка или прогресс.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        default: { $ref: '#/components/responses/PersonalListError' }
+    delete:
+      tags: [Мой список]
+      summary: Удалить тайтл из своего списка
+      description: Скрывает запись из списка. Повторное удаление не меняет состояние.
+      security: [{ accessToken: [] }]
+      responses:
+        '200':
+          description: Тайтл удалён из списка.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [seriesId, deleted]
+                    properties:
+                      seriesId: { type: integer }
+                      deleted: { type: boolean, enum: [true] }
+              example: { data: { seriesId: 8245, deleted: true } }
+        '404': { $ref: '#/components/responses/AnimeListNotFound' }
+        default: { $ref: '#/components/responses/PersonalListError' }
 
   /login:
     get:
@@ -689,8 +895,100 @@ components:
       in: query
       description: Токен доступа (см. раздел "Авторизация").
       schema: { type: string }
+    personalLimit:
+      name: limit
+      in: query
+      description: Сколько записей вернуть.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    personalOffset:
+      name: offset
+      in: query
+      description: Сколько записей пропустить.
+      schema: { type: integer, minimum: 0, default: 0 }
+
+  responses:
+    PersonalListError:
+      description: Ошибка запроса. Для отсутствующего или недействительного токена возвращается HTTP 403.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AnimeListEntry:
+      description: Сохранённая запись аниме-списка.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: '#/components/schemas/AnimeListEntry' }
+    AnimeListNotFound:
+      description: Тайтл недоступен или записи нет в вашем списке.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    AnimeListReadStatus:
+      type: string
+      enum: [planned, watching, completed, on_hold, dropped, rewatching]
+      description: '`rewatching` встречается только в ранее импортированных записях.'
+
+    AnimeListEditableFields:
+      type: object
+      description: Можно передавать только перечисленные поля.
+      properties:
+        status: { type: string, enum: [planned, watching, completed, on_hold, dropped] }
+        episodes:
+          type: integer
+          minimum: 0
+          description: Число просмотренных серий, не больше общего числа серий тайтла (до 9999, если оно неизвестно).
+        score: { type: integer, minimum: 0, maximum: 10, description: 0 означает «без оценки». }
+        comment: { type: string, nullable: true, description: До 10000 байт UTF-8. null очищает комментарий. }
+
+    AnimeListSeries:
+      type: object
+      required: [id, title, posterUrl]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        posterUrl: { type: string }
+
+    AnimeListEntry:
+      type: object
+      required: [id, seriesId, status, episodes, score, comment, rewatches, startedDateTime, endedDateTime, updatedDateTime, series]
+      properties:
+        id: { type: integer, description: ID записи списка. }
+        seriesId: { type: integer, description: ID тайтла в каталоге. }
+        status: { $ref: '#/components/schemas/AnimeListReadStatus' }
+        episodes: { type: integer }
+        score: { type: integer }
+        comment: { type: string, nullable: true }
+        rewatches: { type: integer, readOnly: true }
+        startedDateTime: { type: string, nullable: true }
+        endedDateTime: { type: string, nullable: true }
+        updatedDateTime: { type: string }
+        series: { $ref: '#/components/schemas/AnimeListSeries' }
+
+    WatchNextItem:
+      type: object
+      required: [episode, series, status, displayDate]
+      properties:
+        episode: { $ref: '#/components/schemas/Episode' }
+        series: { $ref: '#/components/schemas/AnimeListSeries' }
+        status: { type: string, enum: [planned, watching] }
+        displayDate:
+          type: object
+          required: [kind, date, text]
+          properties:
+            kind:
+              type: string
+              enum: [planned_since, list_updated, episode_uploaded]
+              description: |
+                `planned_since` и `list_updated` используют дату обновления списка.
+                `episode_uploaded` использует дату первой загрузки эпизода, не дату эфира.
+            date: { type: string, format: date, example: '2026-12-02' }
+            text: { type: string, description: Готовая подпись на русском как на сайте., example: 'вышла 02.12.26' }
+
     DictionaryType:
       type: object
       required: [title, inPublicForm]

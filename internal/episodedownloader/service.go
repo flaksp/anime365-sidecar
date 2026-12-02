@@ -244,7 +244,7 @@ func (s *Service) downloadTranslation(
 	var subtitlesBytes []byte
 
 	if translationMedia.SubtitlesURL != nil {
-		subtitlesBytes, err = s.anime365Client.GetSubtitles(ctx, translationMedia.SubtitlesURL.Path)
+		subtitlesBytes, err = s.anime365Client.GetSubtitles(ctx, translationMedia.SubtitlesURL)
 		if err != nil {
 			return fmt.Errorf("failed to download translation media entity subtitles: %w", err)
 		}

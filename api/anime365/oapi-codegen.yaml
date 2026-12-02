@@ -12,5 +12,8 @@ output-options:
     - getEpisode
     - getTranslation
     - getTranslationEmbed
+    - getMe
+    - getAnimeList
+    - markTranslationAsWatched
   overlay:
     path: api/anime365/overlay.yaml

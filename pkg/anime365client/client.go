@@ -6,31 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/PuerkitoBio/goquery"
 	"github.com/flaksp/anime365-sidecar/pkg/anime365client/internal/api"
-	"github.com/google/uuid"
-)
-
-const (
-	cookieNameCSRF    = "csrf"
-	formDataFieldCSRF = "csrf"
 )
 
 var ErrAuthenticationRequired = errors.New("authentication required")
 
 func New(
 	baseURL *url.URL,
+	accessToken string,
 	httpClient *http.Client,
 	timeout time.Duration,
-	logger *slog.Logger,
 ) (*Client, error) {
 	apiClient, err := api.NewClientWithResponses(baseURL.JoinPath("api").String(), api.WithHTTPClient(httpClient),
 		api.WithRequestEditorFn(func(_ context.Context, request *http.Request) error {
@@ -44,20 +34,20 @@ func New(
 	}
 
 	return &Client{
-		BaseURL:    baseURL,
-		httpClient: httpClient,
-		timeout:    timeout,
-		logger:     logger,
-		apiClient:  apiClient,
+		BaseURL:     baseURL,
+		httpClient:  httpClient,
+		timeout:     timeout,
+		accessToken: accessToken,
+		apiClient:   apiClient,
 	}, nil
 }
 
 type Client struct {
-	apiClient  *api.ClientWithResponses
-	BaseURL    *url.URL
-	httpClient *http.Client
-	logger     *slog.Logger
-	timeout    time.Duration
+	apiClient   *api.ClientWithResponses
+	BaseURL     *url.URL
+	httpClient  *http.Client
+	accessToken string
+	timeout     time.Duration
 }
 
 func (c *Client) GetSeries(ctx context.Context, seriesID int64) (Series, error) {
@@ -82,7 +72,7 @@ func (c *Client) GetSeries(ctx context.Context, seriesID int64) (Series, error) 
 		}, ","),
 	})
 	if err != nil {
-		return Series{}, fmt.Errorf("requesting Anime365 API: %w", err)
+		return Series{}, wrapRequestError("requesting Anime365 API", err)
 	}
 
 	var data *Series
@@ -109,7 +99,7 @@ func (c *Client) GetEpisode(ctx context.Context, episodeID int64) (Episode, erro
 		}, ","),
 	})
 	if err != nil {
-		return Episode{}, fmt.Errorf("requesting Anime365 API: %w", err)
+		return Episode{}, wrapRequestError("requesting Anime365 API", err)
 	}
 
 	var data *Episode
@@ -136,7 +126,7 @@ func (c *Client) GetTranslation(ctx context.Context, translationID int64) (Trans
 		}, ","),
 	})
 	if err != nil {
-		return Translation{}, fmt.Errorf("requesting Anime365 API: %w", err)
+		return Translation{}, wrapRequestError("requesting Anime365 API", err)
 	}
 
 	var data *Translation
@@ -151,9 +141,11 @@ func (c *Client) GetTranslationEmbed(ctx context.Context, translationID int64) (
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	response, err := c.apiClient.GetTranslationEmbedWithResponse(ctx, translationID, nil)
+	response, err := c.apiClient.GetTranslationEmbedWithResponse(ctx, translationID, &api.GetTranslationEmbedParams{
+		AccessToken: c.accessToken,
+	})
 	if err != nil {
-		return TranslationEmbed{}, fmt.Errorf("requesting Anime365 API: %w", err)
+		return TranslationEmbed{}, wrapRequestError("requesting Anime365 API", err)
 	}
 
 	var data *TranslationEmbed
@@ -164,157 +156,136 @@ func (c *Client) GetTranslationEmbed(ctx context.Context, translationID int64) (
 	return decodeAPIResponse(response.Body, response.HTTPResponse, data)
 }
 
-func (c *Client) Login(ctx context.Context, username string, password string) error {
-	_, err := c.sendPOSTRequestToWeb(ctx, "/users/login", nil, url.Values{
-		"LoginForm[username]": {username},
-		"LoginForm[password]": {password},
-		"dynpage":             {"1"},
-		"yt0":                 {""},
-	})
-
-	return err
-}
-
-func (c *Client) MarkTranslationAsWatched(ctx context.Context, translationID int64) error {
-	_, err := c.sendPOSTRequestToWeb(ctx, fmt.Sprintf("/translations/watched/%d", translationID), nil, nil)
-
-	return err
-}
-
 func (c *Client) GetMe(ctx context.Context) (Profile, error) {
-	htmlBytes, err := c.sendGETRequestToWeb(ctx, "/users/profile", url.Values{
-		"dynpage": {"1"},
-	})
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	response, err := c.apiClient.GetMeWithResponse(ctx, &api.GetMeParams{AccessToken: c.accessToken})
 	if err != nil {
-		return Profile{}, fmt.Errorf("failed to send http request: %w", err)
+		return Profile{}, wrapRequestError("requesting Anime365 profile", err)
 	}
 
-	html := string(htmlBytes)
+	var data *Profile
+	if response.JSON200 != nil {
+		data = response.JSON200.Data
+	}
 
-	if strings.Contains(html, "Вход по паролю") {
+	profile, err := decodeAPIResponse(response.Body, response.HTTPResponse, data)
+	if err != nil {
+		return Profile{}, err
+	}
+
+	if !profile.IsLogined {
 		return Profile{}, ErrAuthenticationRequired
 	}
 
-	// Parse HTML with goquery
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
-	if err != nil {
-		return Profile{}, fmt.Errorf("failed to parse html: %w", err)
-	}
-
-	// Extract account ID using regex
-	re := regexp.MustCompile(`ID аккаунта: (\d+)`)
-	matches := re.FindStringSubmatch(html)
-
-	if len(matches) < 2 {
-		return Profile{}, errors.New("could not find profile id on page")
-	}
-
-	profileID, err := strconv.Atoi(matches[1])
-	if err != nil {
-		return Profile{}, errors.New("profile id could not be parsed as int")
-	}
-
-	nameSel := doc.Find("content .m-small-title")
-	if nameSel.Length() == 0 {
-		return Profile{}, errors.New("could not find profile name on page")
-	}
-
-	return Profile{
-		ID:   int64(profileID),
-		Name: strings.TrimSpace(nameSel.First().Text()),
-	}, nil
+	return profile, nil
 }
 
-const (
-	AnimeListIDWatching  = "watching"
-	AnimeListIDPlanned   = "planned"
-	AnimeListIDCompleted = "completed"
-	AnimeListIDOnHold    = "onhold"
-	AnimeListIDDropped   = "dropped"
-)
+func (c *Client) GetAnimeList(ctx context.Context) ([]AnimeListItem, error) {
+	const pageSize = 100
 
-func (c *Client) GetAnimeList(ctx context.Context, profileID int64, listID string) ([]AnimeListItem, error) {
-	htmlBytes, err := c.sendGETRequestToWeb(ctx, fmt.Sprintf("/users/%d/list/%s", profileID, listID), url.Values{
-		"dynpage": {"1"},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to send http request: %w", err)
-	}
+	var items []AnimeListItem
 
-	html := string(htmlBytes)
-
-	if strings.Contains(html, "Вход или регистрация") || strings.Contains(html, "Вход - Anime 365") {
-		return nil, ErrAuthenticationRequired
-	}
-
-	// Parse HTML with goquery
-	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse html: %w", err)
-	}
-
-	listItemsSel := doc.Find("div.card.m-animelist-card tr.m-animelist-item")
-
-	res := make([]AnimeListItem, 0, listItemsSel.Length())
-
-	listItemsSel.Each(func(_ int, itemSel *goquery.Selection) {
-		seriesIDStr, exists := itemSel.Attr("data-id")
-		if !exists {
-			c.logger.WarnContext(ctx, "Normalizing anime list entry failure: could not find series ID")
-
-			return
-		}
-
-		seriesID, err := strconv.ParseInt(seriesIDStr, 10, 64)
+	for offset := 0; ; {
+		page, err := c.getAnimeListPage(ctx, pageSize, offset)
 		if err != nil {
-			c.logger.WarnContext(ctx,
-				"Normalizing anime list entry failure: could parse series ID",
-				slog.String("error", err.Error()),
-			)
-
-			return
+			return nil, fmt.Errorf("loading Anime365 anime list at offset %d: %w", offset, err)
 		}
 
-		episodesString := strings.TrimSpace(itemSel.Find("td[data-name=\"episodes\"]").First().Text())
-		if episodesString == "" {
-			c.logger.WarnContext(ctx, "Normalizing anime list entry failure: could not find episodes string")
-
-			return
+		items = append(items, page...)
+		if len(page) < pageSize {
+			return items, nil
 		}
 
-		splittedEpisodesString := strings.SplitN(episodesString, " / ", 2)
-		if len(splittedEpisodesString) != 2 {
-			c.logger.WarnContext(ctx, "Normalizing anime list entry failure: episodes string is not valid")
-
-			return
-		}
-
-		episodesWatched, err := strconv.ParseInt(strings.TrimSpace(splittedEpisodesString[0]), 10, 64)
-		if err != nil {
-			c.logger.WarnContext(ctx,
-				"Normalizing anime list entry failure: could parse episodes watched count",
-				slog.String("error", err.Error()),
-			)
-
-			return
-		}
-
-		res = append(res, AnimeListItem{
-			ID:              seriesID,
-			EpisodesWatched: episodesWatched,
-		})
-	})
-
-	return res, nil
+		offset += len(page)
+	}
 }
 
-func (c *Client) GetSubtitles(ctx context.Context, path string) ([]byte, error) {
-	subtitlesBytes, err := c.sendGETRequestToWeb(ctx, path, nil)
+func (c *Client) getAnimeListPage(ctx context.Context, limit int, offset int) ([]AnimeListItem, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	response, err := c.apiClient.GetAnimeListWithResponse(ctx, &api.GetAnimeListParams{
+		AccessToken: c.accessToken,
+		Limit:       limit,
+		Offset:      offset,
+	})
 	if err != nil {
-		return nil, fmt.Errorf("failed to send http request: %w", err)
+		return nil, wrapRequestError("requesting Anime365 anime list", err)
 	}
 
-	return subtitlesBytes, nil
+	var data *[]AnimeListItem
+	if response.JSON200 != nil && response.JSON200.Data != nil {
+		data = &response.JSON200.Data
+	}
+
+	return decodeAPIResponse(response.Body, response.HTTPResponse, data)
+}
+
+func (c *Client) MarkTranslationAsWatched(ctx context.Context, translationID int64) error {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	response, err := c.apiClient.MarkTranslationAsWatchedWithResponse(
+		ctx,
+		translationID,
+		&api.MarkTranslationAsWatchedParams{
+			AccessToken: c.accessToken,
+		},
+	)
+	if err != nil {
+		return wrapRequestError("marking Anime365 translation as watched", err)
+	}
+
+	result, err := decodeAPIResponse(response.Body, response.HTTPResponse, response.JSON200)
+	if err != nil {
+		return err
+	}
+
+	if int64(result.Data.TranslationID) != translationID {
+		return errors.New("unexpected translation ID in Anime365 watched response")
+	}
+
+	return nil
+}
+
+func (c *Client) GetSubtitles(ctx context.Context, subtitlesURL *url.URL) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, subtitlesURL.String(), nil)
+	if err != nil {
+		return nil, wrapRequestError("creating Anime365 subtitles request", err)
+	}
+
+	request.Header.Set("User-Agent", "anime365-sidecar")
+
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return nil, wrapRequestError("requesting Anime365 subtitles", err)
+	}
+	defer response.Body.Close() //nolint:errcheck // Closing a read-only response cannot change the download result.
+
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("requesting Anime365 subtitles: %s", response.Status)
+	}
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, fmt.Errorf("reading Anime365 subtitles: %w", err)
+	}
+
+	return body, nil
+}
+
+func wrapRequestError(operation string, err error) error {
+	// net/http includes the request URL (and its access_token query parameter) in errors.
+	if urlError, ok := errors.AsType[*url.Error](err); ok {
+		err = urlError.Err
+	}
+
+	return fmt.Errorf("%s: %w", operation, err)
 }
 
 func decodeAPIResponse[T any](body []byte, response *http.Response, data *T) (T, error) {
@@ -340,151 +311,4 @@ func decodeAPIResponse[T any](body []byte, response *http.Response, data *T) (T,
 	}
 
 	return *data, nil
-}
-
-func (c *Client) sendGETRequestToWeb(ctx context.Context, endpoint string, queryParams url.Values) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-
-	requestURL := c.BaseURL.JoinPath(endpoint)
-	requestURL.RawQuery = queryParams.Encode()
-
-	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL.String(), nil)
-	if err != nil {
-		return nil, fmt.Errorf("creating http request with context: %w", err)
-	}
-
-	httpResponse, err := c.httpClient.Do(httpRequest)
-	if err != nil {
-		return nil, fmt.Errorf("sending http request: %w", err)
-	}
-
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-			c.logger.WarnContext(
-				ctx,
-				"Anime 365 web response body closed unexpectedly",
-				slog.String("error", err.Error()),
-			)
-		}
-	}(httpResponse.Body)
-
-	responseBodyBytes, err := io.ReadAll(httpResponse.Body)
-	if err != nil {
-		return nil, fmt.Errorf("reading response body: %w", err)
-	}
-
-	if httpResponse.StatusCode >= 400 {
-		c.logger.WarnContext(
-			ctx,
-			"Unexpected response from Anime 365 website",
-			slog.String("method", httpRequest.Method),
-			slog.String("url", httpRequest.URL.String()),
-			slog.String("status", httpResponse.Status),
-			slog.String("response_body", string(responseBodyBytes)),
-		)
-
-		return nil, WebError{
-			Status: httpResponse.Status,
-		}
-	}
-
-	return responseBodyBytes, nil
-}
-
-// nolint:unparam
-func (c *Client) sendPOSTRequestToWeb(
-	ctx context.Context,
-	endpoint string,
-	queryParams url.Values,
-	formParams url.Values,
-) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-
-	requestURL := c.BaseURL.JoinPath(endpoint)
-	requestURL.RawQuery = queryParams.Encode()
-
-	var csrfTokenFromCookie string
-
-	randomCsrfToken := uuid.New()
-
-	for _, cookie := range c.httpClient.Jar.Cookies(requestURL) {
-		if cookie.Name == cookieNameCSRF {
-			csrfTokenFromCookie = cookie.Value
-
-			break
-		}
-	}
-
-	if formParams == nil {
-		formParams = url.Values{}
-	}
-
-	if csrfTokenFromCookie != "" {
-		formParams.Add(formDataFieldCSRF, csrfTokenFromCookie)
-	} else {
-		c.httpClient.Jar.SetCookies(requestURL, []*http.Cookie{
-			{
-				Name:   cookieNameCSRF,
-				Value:  randomCsrfToken.String(),
-				Domain: c.BaseURL.Host,
-				Path:   "/",
-			},
-		})
-
-		formParams.Add(formDataFieldCSRF, randomCsrfToken.String())
-	}
-
-	httpRequest, err := http.NewRequestWithContext(
-		ctx,
-		http.MethodPost,
-		requestURL.String(),
-		strings.NewReader(formParams.Encode()),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("creating http request with context: %w", err)
-	}
-
-	httpRequest.Header.Set("Accept", "text/html")
-	httpRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-
-	httpResponse, err := c.httpClient.Do(httpRequest)
-	if err != nil {
-		return nil, fmt.Errorf("sending http request: %w", err)
-	}
-
-	defer func(Body io.ReadCloser) {
-		if err := Body.Close(); err != nil {
-			c.logger.WarnContext(
-				ctx,
-				"Anime 365 web response body closed unexpectedly",
-				slog.String("error", err.Error()),
-			)
-		}
-	}(httpResponse.Body)
-
-	responseBodyBytes, err := io.ReadAll(httpResponse.Body)
-	if err != nil {
-		return nil, fmt.Errorf("reading response body: %w", err)
-	}
-
-	if httpResponse.StatusCode >= 400 {
-		c.logger.WarnContext(
-			ctx,
-			"Unexpected response from Anime 365 website",
-			slog.String("method", httpRequest.Method),
-			slog.String("url", httpRequest.URL.String()),
-			slog.String("status", httpResponse.Status),
-			slog.String("request_body", formParams.Encode()),
-			slog.String("response_body", string(responseBodyBytes)),
-		)
-
-		return nil, WebError{
-			Status: httpResponse.Status,
-		}
-	}
-
-	return responseBodyBytes, nil
 }

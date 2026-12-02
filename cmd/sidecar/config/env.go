@@ -25,8 +25,7 @@ type Env struct {
 	EmbyAPIKey                            string                `env:"SIDECAR_EMBY_API_KEY"`
 	EmbyLibraryID                         string                `env:"SIDECAR_EMBY_LIBRARY_ID"`
 	EmbyUserID                            string                `env:"SIDECAR_EMBY_USER_ID"`
-	Anime365Password                      string                `env:"SIDECAR_ANIME365_PASSWORD,required,notEmpty"`
-	Anime365Login                         string                `env:"SIDECAR_ANIME365_LOGIN,required,notEmpty"`
+	Anime365AccessToken                   string                `env:"SIDECAR_ANIME365_ACCESS_TOKEN,required,notEmpty"`
 	LibraryDirectory                      string                `env:"SIDECAR_LIBRARY_DIRECTORY,required,notEmpty"`
 	TemporaryDirectory                    string                `env:"SIDECAR_TEMPORARY_DIRECTORY"`
 	WatchedEpisodesCleanupPolicy          librarycleanup.Policy `env:"SIDECAR_WATCHED_EPISODES_CLEANUP_POLICY,notEmpty"                     envDefault:"do_not_delete"`

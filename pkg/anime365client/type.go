@@ -7,6 +7,8 @@ type (
 	Episode          = api.Episode
 	Translation      = api.Translation
 	TranslationEmbed = api.TranslationEmbed
+	Profile          = api.User
+	AnimeListItem    = api.AnimeListEntry
 )
 
 const (
@@ -15,12 +17,11 @@ const (
 	TranslationKindRaw   = "raw"
 )
 
-type Profile struct {
-	Name string
-	ID   int64
-}
-
-type AnimeListItem struct {
-	ID              int64
-	EpisodesWatched int64
-}
+const (
+	AnimeListStatusPlanned    = api.Planned
+	AnimeListStatusWatching   = api.Watching
+	AnimeListStatusRewatching = api.Rewatching
+	AnimeListStatusCompleted  = api.Completed
+	AnimeListStatusOnHold     = api.OnHold
+	AnimeListStatusDropped    = api.Dropped
+)
