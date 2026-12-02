@@ -212,10 +212,10 @@ type GetMeParams struct {
 // GetAnimeListParams defines parameters for GetAnimeList.
 type GetAnimeListParams struct {
 	// Status Один статус. Если не указан, возвращаются записи всех статусов.
-	Status AnimeListReadStatus `form:"status,omitempty" json:"status,omitempty"`
+	Status *AnimeListReadStatus `form:"status,omitempty" json:"status,omitempty"`
 
 	// SeriesID ID тайтла из каталога Аниме 365.
-	SeriesID int `form:"seriesId,omitempty" json:"seriesId,omitempty"`
+	SeriesID *int `form:"seriesId,omitempty" json:"seriesId,omitempty"`
 
 	// Limit Сколько записей вернуть.
 	Limit PersonalLimit `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1587,20 +1587,28 @@ func NewGetAnimeListRequest(server string, params *GetAnimeListParams) (*http.Re
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
 			}
+
 		}
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "seriesId", params.SeriesID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
+		if params.SeriesID != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "seriesId", *params.SeriesID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
 			}
+
 		}
 
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {

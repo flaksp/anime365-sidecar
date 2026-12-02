@@ -86,6 +86,9 @@ actions:
       operationId: getAnimeList
       parameters:
         - $ref: '#/components/parameters/accessTokenQuery'
+  - target: $.paths['/me/anime-list'].get.parameters[?(@.name == 'status' || @.name == 'seriesId')]
+    update:
+      x-go-type-skip-optional-pointer: false
   - target: $.paths['/translations/{id}/watched'].post
     update:
       operationId: markTranslationAsWatched
